@@ -59,8 +59,8 @@ describe('TaskList', () => {
     expect(await screen.findByText(firstTask.title)).toBeTruthy();
     expect(screen.getByText(firstTaskDescription)).toBeTruthy();
     expect(screen.getByText(secondTask.title)).toBeTruthy();
-    expect(screen.getByText('Todo')).toBeTruthy();
-    expect(screen.getByText('In Progress')).toBeTruthy();
+    expect(screen.getByText('To do')).toBeTruthy();
+    expect(screen.getByText('In progress')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'New task' }).getAttribute('href'),
     ).toBe('/tasks/new');
@@ -230,6 +230,63 @@ describe('TaskList', () => {
     await user.click(screen.getByRole('button', { name: 'Delete task' }));
 
     expect(await screen.findByText('Unable to delete task.')).toBeTruthy();
+    expect(deleteRequests).toEqual(['task-1']);
+  });
+
+  it('keeps the dialog open and blocks repeated deletion while deleting', async () => {
+    const user = userEvent.setup();
+    const { promise: responseReleased, resolve: releaseResponse } =
+      Promise.withResolvers<void>();
+    network.use(
+      deleteTaskMockHandler(
+        async () => {
+          await responseReleased;
+          return { status: 204 };
+        },
+        (id) => {
+          deleteRequests.push(id);
+        },
+      ),
+    );
+
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          revalidateOnFocus: false,
+          shouldRetryOnError: false,
+        }}
+      >
+        <MemoryRouter initialEntries={['/']}>
+          <TaskList />
+        </MemoryRouter>
+      </SWRConfig>,
+    );
+
+    await user.click(
+      await screen.findByRole('button', { name: `Delete ${firstTask.title}` }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete task' }));
+
+    const pendingAction = await screen.findByRole('button', {
+      name: 'Deleting…',
+    });
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(pendingAction.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      screen
+        .getByRole('button', { name: 'Cancel' })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+
+    releaseResponse();
+    // Poll with a text query: polling `queryByRole('alertdialog')` right after
+    // the response is released hangs under happy-dom.
+    await waitFor(() => {
+      expect(screen.queryByText(firstTask.title)).toBeNull();
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(deleteRequests).toEqual(['task-1']);
   });
 });

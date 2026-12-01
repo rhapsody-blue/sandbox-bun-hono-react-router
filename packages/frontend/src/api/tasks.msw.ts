@@ -9,6 +9,7 @@ import { createTaskResponseMock } from './tasks.fixtures';
 
 export type TaskApiError = {
   error: string;
+  issues?: { path: string; message: string }[];
 };
 
 export type TaskApiResponse<
@@ -19,13 +20,13 @@ export type TaskApiResponse<
   | { status: SuccessStatus; body: Body }
   | { status: ErrorStatus; body: TaskApiError };
 
-type ListTasksResponse = TaskApiResponse<Task[], 200, 500>;
-type GetTaskResponse = TaskApiResponse<Task, 200, 404 | 500>;
-type CreateTaskResponse = TaskApiResponse<Task, 201, 400 | 500>;
-type UpdateTaskResponse = TaskApiResponse<Task, 200, 400 | 404 | 500>;
+type ListTasksResponse = TaskApiResponse<Task[], 200, 401 | 500>;
+type GetTaskResponse = TaskApiResponse<Task, 200, 401 | 404 | 500>;
+type CreateTaskResponse = TaskApiResponse<Task, 201, 400 | 401 | 500>;
+type UpdateTaskResponse = TaskApiResponse<Task, 200, 400 | 401 | 404 | 500>;
 type DeleteTaskResponse =
   | { status: 204; body?: undefined }
-  | { status: 404 | 500; body: TaskApiError };
+  | { status: 401 | 404 | 500; body: TaskApiError };
 
 type ListTasksInfo = Parameters<HttpResponseResolver<PathParams>>[0];
 type GetTaskInfo = Parameters<HttpResponseResolver<{ id: string }>>[0];

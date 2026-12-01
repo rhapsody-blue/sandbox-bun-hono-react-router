@@ -1,26 +1,21 @@
 import { cn } from 'cn';
+import type { TaskStatus } from '@/api/tasks';
 import { Badge } from '@/components/ui/badge';
+import {
+  TASK_STATUS_BADGE_STYLES,
+  TASK_STATUS_LABELS,
+} from '@/pages/tasks/task-status';
 
-function statusLabel(status: string) {
-  return status
-    .toLowerCase()
-    .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    TODO: 'bg-secondary text-secondary-foreground',
-    IN_PROGRESS: 'bg-orange-50 text-orange-700',
-    DONE: 'bg-emerald-50 text-emerald-700',
-  };
+function StatusBadge({ status }: { status: TaskStatus }) {
   return (
     <Badge
       variant="secondary"
-      className={cn('border-0 px-2 py-1 text-[10px]', styles[status])}
+      className={cn(
+        'border-0 px-2 py-1 text-[10px]',
+        TASK_STATUS_BADGE_STYLES[status],
+      )}
     >
-      {statusLabel(status)}
+      {TASK_STATUS_LABELS[status]}
     </Badge>
   );
 }

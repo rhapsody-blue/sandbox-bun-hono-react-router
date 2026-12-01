@@ -359,6 +359,23 @@ describe('POST /api/tasks', () => {
 });
 
 describe('PUT /api/tasks/:id', () => {
+  it('returns 400 for an unknown status or an overlong title', async () => {
+    for (const body of [{ status: 'ARCHIVED' }, { title: 'x'.repeat(201) }]) {
+      const res = await request('/api/tasks/task-1', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(400);
+      const [path] = Object.keys(body);
+      expect(await res.json()).toEqual({
+        error: 'Request validation failed',
+        issues: [{ path, message: expect.any(String) }],
+      });
+    }
+    expect(taskStore.update).not.toHaveBeenCalled();
+  });
+
   it('returns 404 without updating when the task does not exist', async () => {
     taskStore.findUnique.mockResolvedValueOnce(null);
     const res = await request('/api/tasks/nonexistent', {

@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { TASK_STATUSES } from '@/api/tasks';
 import { StatusBadge } from './status-badge';
-
-const statuses = ['TODO', 'IN_PROGRESS', 'DONE'];
 
 const meta = {
   title: 'Tasks/StatusBadge',
@@ -13,7 +12,7 @@ const meta = {
   argTypes: {
     status: {
       control: 'select',
-      options: statuses,
+      options: TASK_STATUSES,
     },
   },
 } satisfies Meta<typeof StatusBadge>;
@@ -27,7 +26,7 @@ export const Todo: Story = {};
 export const AllStatuses: Story = {
   render: () => (
     <div className="flex items-center gap-3">
-      {statuses.map((status) => (
+      {TASK_STATUSES.map((status) => (
         <StatusBadge key={status} status={status} />
       ))}
     </div>

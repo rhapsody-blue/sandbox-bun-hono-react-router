@@ -181,7 +181,7 @@ components:
             - string
             - "null"
         status:
-          type: string
+          $ref: "#/components/schemas/TaskStatus"
         priority:
           type: string
         dueDate:
@@ -195,6 +195,12 @@ components:
         updatedAt:
           type: string
           format: date-time
+    TaskStatus:
+      type: string
+      enum:
+        - TODO
+        - IN_PROGRESS
+        - DONE
     CreateTask:
       type: object
       required:
@@ -203,6 +209,7 @@ components:
         title:
           type: string
           minLength: 1
+          maxLength: 200
         description:
           type: string
     UpdateTask:
@@ -211,12 +218,13 @@ components:
         title:
           type: string
           minLength: 1
+          maxLength: 200
         description:
           type:
             - string
             - "null"
         status:
-          type: string
+          $ref: "#/components/schemas/TaskStatus"
     Error:
       type: object
       required:

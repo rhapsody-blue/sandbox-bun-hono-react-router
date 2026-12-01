@@ -45,7 +45,7 @@ describe('TaskDetail', () => {
       await screen.findByRole('heading', { name: task.title }),
     ).toBeTruthy();
     expect(screen.getByText(taskDescription)).toBeTruthy();
-    expect(screen.getByText('In Progress')).toBeTruthy();
+    expect(screen.getByText('In progress')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'Edit task' }).getAttribute('href'),
     ).toBe('/tasks/task-1/edit');

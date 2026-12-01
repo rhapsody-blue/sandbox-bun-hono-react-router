@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 // Schema names follow the operations in `openapi/openapi.yaml`.
 
+export const TASK_TITLE_MAX_LENGTH = 200;
+
+export const TaskStatus = z.enum(['TODO', 'IN_PROGRESS', 'DONE']);
+
 // Path parameters shared by getTask, updateTask, and deleteTask
 export const TaskIdParams = z.object({
   id: z.string(),
@@ -9,15 +13,22 @@ export const TaskIdParams = z.object({
 
 // createTask request body
 export const CreateTaskBody = z.object({
-  title: z.string().min(1, 'Title is required'),
+  title: z
+    .string()
+    .min(1, 'Title is required')
+    .max(TASK_TITLE_MAX_LENGTH, 'Title must be 200 characters or fewer'),
   description: z.string().optional(),
 });
 
 // updateTask request body
 export const UpdateTaskBody = z.object({
-  title: z.string().min(1).optional(),
+  title: z
+    .string()
+    .min(1, 'Title is required')
+    .max(TASK_TITLE_MAX_LENGTH, 'Title must be 200 characters or fewer')
+    .optional(),
   description: z.string().nullable().optional(),
-  status: z.string().optional(),
+  status: TaskStatus.optional(),
 });
 
 // Task response body. Parsing a value with this schema drops every field that
@@ -26,7 +37,7 @@ export const TaskResponse = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().nullable(),
-  status: z.string(),
+  status: TaskStatus,
   priority: z.string(),
   dueDate: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),

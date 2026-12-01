@@ -1,12 +1,9 @@
 import type { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  getAuthenticatedUsername,
-  initializeKeycloak,
-  loginToKeycloak,
-  logoutFromKeycloak,
-} from '@/lib/keycloak';
+import { SESSION_EXPIRED_MESSAGE } from '@/lib/errors';
+import { type AuthClient, authClient } from '@/lib/keycloak';
+import { onSessionExpired } from '@/lib/session';
 
 type AuthContextValue = {
   username: string | undefined;
@@ -21,20 +18,27 @@ type AuthState =
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function AuthProvider({ children }: { children: ReactNode }) {
+function AuthProvider({
+  children,
+  client = authClient,
+}: {
+  children: ReactNode;
+  client?: AuthClient;
+}) {
   const [authState, setAuthState] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
     let active = true;
 
-    initializeKeycloak()
+    client
+      .initialize()
       .then((authenticated) => {
         if (active) {
           setAuthState(
             authenticated
               ? {
                   status: 'authenticated',
-                  username: getAuthenticatedUsername(),
+                  username: client.getUsername(),
                 }
               : { status: 'unauthenticated' },
           );
@@ -55,12 +59,25 @@ function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [client]);
+
+  // Return to the login prompt when the token can no longer be refreshed or
+  // the API rejects it, instead of leaving the user on an error message.
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setAuthState({
+          status: 'unauthenticated',
+          message: SESSION_EXPIRED_MESSAGE,
+        });
+      }),
+    [],
+  );
 
   async function handleLogin() {
     setAuthState({ status: 'unauthenticated', isRedirecting: true });
     try {
-      await loginToKeycloak();
+      await client.login();
     } catch (error: unknown) {
       setAuthState({
         status: 'unauthenticated',
@@ -133,7 +150,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ username: authState.username, logout: logoutFromKeycloak }}
+      value={{ username: authState.username, logout: client.logout }}
     >
       {children}
     </AuthContext.Provider>

@@ -1,11 +1,18 @@
-import { ApiError } from '../lib/errors';
-import { getAccessToken } from '../lib/keycloak';
+import { ApiError, type ValidationIssue } from '../lib/errors';
+import { authClient } from '../lib/keycloak';
+import { notifySessionExpired } from '../lib/session';
+
+export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'] as const;
+
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const TASK_TITLE_MAX_LENGTH = 200;
 
 export type Task = {
   id: string;
   title: string;
   description: string | null;
-  status: string;
+  status: TaskStatus;
   priority: string;
   dueDate: string | null;
   createdAt: string;
@@ -20,13 +27,18 @@ export type TaskInput = {
 export type TaskUpdate = {
   title?: string;
   description?: string | null;
-  status?: string;
+  status?: TaskStatus;
+};
+
+type ErrorBody = {
+  error?: string;
+  issues?: ValidationIssue[];
 };
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const accessToken = await getAccessToken();
+  const accessToken = await authClient.getAccessToken();
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     headers: {
@@ -36,15 +48,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
 
+  if (response.status === 401) {
+    notifySessionExpired();
+  }
+
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
+    let body: ErrorBody = {};
     try {
-      const body: { error?: string } = await response.json();
-      message = body.error ?? message;
+      body = await response.json();
     } catch {
       // Keep the HTTP status message when the server does not return JSON.
     }
-    throw new ApiError(message, response.status);
+    throw new ApiError(
+      body.error ?? `Request failed (${response.status})`,
+      response.status,
+      body.issues,
+    );
   }
 
   if (response.status === 204) {

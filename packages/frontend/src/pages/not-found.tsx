@@ -1,11 +1,11 @@
 import { ListTodo } from 'lucide-react';
 import { Link } from 'react-router';
+import { PageContent } from '@/components/page-content';
 import { Button } from '@/components/ui/button';
-import { SidebarLayout } from '@/layout/sidebar-layout';
 
 function NotFound() {
   return (
-    <SidebarLayout>
+    <PageContent>
       <section className="flex min-h-[50vh] flex-col items-center justify-center px-6 text-center">
         <div className="mb-3 grid size-[46px] place-items-center rounded-2xl bg-violet-50 text-violet-600">
           <ListTodo size={22} />
@@ -18,7 +18,7 @@ function NotFound() {
           <Link to="/">Return to tasks</Link>
         </Button>
       </section>
-    </SidebarLayout>
+    </PageContent>
   );
 }
 

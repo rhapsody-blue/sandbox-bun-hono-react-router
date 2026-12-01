@@ -12,7 +12,7 @@ import {
   getTaskMockHandler,
   getTasksMockHandlers,
 } from '../../api/tasks.msw';
-import { TaskForm } from './form';
+import { TaskCreate, TaskEdit } from './form';
 
 type TaskRequest =
   | { method: 'POST'; body: TaskInput }
@@ -47,7 +47,7 @@ beforeEach(() => {
   requests = [];
 });
 
-describe('TaskForm', () => {
+describe('TaskCreate and TaskEdit', () => {
   it('creates a task with a trimmed title and description', async () => {
     const user = userEvent.setup();
     render(
@@ -62,7 +62,7 @@ describe('TaskForm', () => {
       >
         <MemoryRouter initialEntries={['/tasks/new']}>
           <Routes>
-            <Route path="/tasks/new" element={<TaskForm />} />
+            <Route path="/tasks/new" element={<TaskCreate />} />
             <Route path="/" element={<TaskCacheViewer />} />
           </Routes>
         </MemoryRouter>
@@ -75,7 +75,7 @@ describe('TaskForm', () => {
     );
     await user.type(
       screen.getByLabelText(/Description/),
-      'Summarize this release.',
+      '  Summarize this release.  ',
     );
     await user.click(screen.getByRole('button', { name: 'Create task' }));
 
@@ -105,7 +105,7 @@ describe('TaskForm', () => {
         }}
       >
         <MemoryRouter initialEntries={['/']}>
-          <TaskForm />
+          <TaskCreate />
         </MemoryRouter>
       </SWRConfig>,
     );
@@ -132,7 +132,7 @@ describe('TaskForm', () => {
           <Routes>
             <Route
               path="/tasks/task-1/edit"
-              element={<TaskForm taskId="task-1" />}
+              element={<TaskEdit taskId="task-1" />}
             />
             <Route
               path="/"
@@ -188,7 +188,7 @@ describe('TaskForm', () => {
         }}
       >
         <MemoryRouter initialEntries={['/']}>
-          <TaskForm taskId="task-1" />
+          <TaskEdit taskId="task-1" />
         </MemoryRouter>
       </SWRConfig>,
     );
@@ -204,7 +204,7 @@ describe('TaskForm', () => {
         }}
       >
         <MemoryRouter initialEntries={['/']}>
-          <TaskForm />
+          <TaskCreate />
         </MemoryRouter>
       </SWRConfig>,
     );
@@ -212,5 +212,118 @@ describe('TaskForm', () => {
     await user.type(screen.getByLabelText(/Task name/), 'A new task');
     await user.click(screen.getByRole('button', { name: 'Create task' }));
     expect(await screen.findByText('Unable to create task.')).toBeTruthy();
+  });
+
+  it('omits an empty description when creating a task', async () => {
+    const user = userEvent.setup();
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          revalidateOnFocus: false,
+          shouldRetryOnError: false,
+        }}
+      >
+        <MemoryRouter initialEntries={['/tasks/new']}>
+          <Routes>
+            <Route path="/tasks/new" element={<TaskCreate />} />
+            <Route
+              path="/"
+              element={<output data-testid="current-path">/</output>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </SWRConfig>,
+    );
+
+    await user.type(screen.getByLabelText(/Task name/), 'No details');
+    await user.type(screen.getByLabelText(/Description/), '   ');
+    await user.click(screen.getByRole('button', { name: 'Create task' }));
+
+    await waitFor(() => {
+      expect(requests).toEqual([
+        { method: 'POST', body: { title: 'No details' } },
+      ]);
+    });
+  });
+
+  it('sends null when the description is cleared', async () => {
+    const user = userEvent.setup();
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          revalidateOnFocus: false,
+          shouldRetryOnError: false,
+        }}
+      >
+        <MemoryRouter initialEntries={['/tasks/task-1/edit']}>
+          <Routes>
+            <Route
+              path="/tasks/task-1/edit"
+              element={<TaskEdit taskId="task-1" />}
+            />
+            <Route
+              path="/"
+              element={<output data-testid="current-path">/</output>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </SWRConfig>,
+    );
+
+    await user.clear(await screen.findByLabelText(/Description/));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(requests).toEqual([
+        {
+          method: 'PUT',
+          body: { title: task.title, description: null, status: task.status },
+        },
+      ]);
+    });
+  });
+
+  it('shows validation issues from the API next to their fields', async () => {
+    network.use(
+      createTaskMockHandler({
+        status: 400,
+        body: {
+          error: 'Request validation failed',
+          issues: [
+            { path: 'title', message: 'Title must be 200 characters or fewer' },
+          ],
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          revalidateOnFocus: false,
+          shouldRetryOnError: false,
+        }}
+      >
+        <MemoryRouter initialEntries={['/']}>
+          <TaskCreate />
+        </MemoryRouter>
+      </SWRConfig>,
+    );
+
+    await user.type(screen.getByLabelText(/Task name/), 'A new task');
+    await user.click(screen.getByRole('button', { name: 'Create task' }));
+
+    expect(await screen.findByText('Request validation failed')).toBeTruthy();
+    const titleError = screen.getByText(
+      'Title must be 200 characters or fewer',
+    );
+    expect(
+      screen.getByLabelText(/Task name/).getAttribute('aria-describedby'),
+    ).toBe(titleError.id);
   });
 });
