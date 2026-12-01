@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import type { AppDeps } from './deps';
-import * as tasksHandler from './handlers/tasks';
-import { type AuthEnv, authenticate } from './middleware/auth';
+import { taskRoutes } from './handlers/tasks';
+import type { AuthEnv } from './middleware/auth';
 import { requestLogger } from './middleware/request-logger';
 
 /**
@@ -57,14 +57,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ status: 'ok' });
   });
 
-  app.use('/api/tasks', authenticate);
-  app.use('/api/tasks/*', authenticate);
-
-  app.get('/api/tasks', ...tasksHandler.list);
-  app.get('/api/tasks/:id', ...tasksHandler.show);
-  app.post('/api/tasks', ...tasksHandler.create);
-  app.put('/api/tasks/:id', ...tasksHandler.update);
-  app.delete('/api/tasks/:id', ...tasksHandler.destroy);
+  app.route('/api/tasks', taskRoutes);
 
   return app;
 }

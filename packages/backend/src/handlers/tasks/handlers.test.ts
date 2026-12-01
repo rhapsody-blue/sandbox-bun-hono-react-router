@@ -49,7 +49,7 @@ const serializedMockTask = {
 function createTaskStore() {
   return {
     findMany: mock(async (_args?: unknown) => [mockTask]),
-    findFirst: mock(
+    findUnique: mock(
       async (_args?: unknown): Promise<typeof mockTask | null> => mockTask,
     ),
     create: mock(async (_args?: unknown) => mockTask),
@@ -127,6 +127,41 @@ describe('GET /api/tasks', () => {
     );
   });
 
+  it('lists every task without per-task checks when the user can list and read any task', async () => {
+    canAccess.mockResolvedValue(true);
+
+    const res = await request('/api/tasks', {}, 'admin-1');
+
+    expect(res.status).toBe(200);
+    expect(taskStore.findMany).toHaveBeenCalledWith({
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(canAccess).toHaveBeenCalledTimes(4);
+  });
+
+  it('returns an empty list without querying when the user cannot read tasks', async () => {
+    canAccess.mockImplementation(
+      async (_subject, _resource, action) => action === 'list',
+    );
+
+    const res = await request('/api/tasks');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(taskStore.findMany).not.toHaveBeenCalled();
+  });
+
+  it('does not expose database fields missing from the response schema', async () => {
+    taskStore.findMany.mockResolvedValueOnce([
+      // Simulates a column added to the database model later.
+      { ...mockTask, internalNote: 'secret' } as typeof mockTask,
+    ]);
+
+    const res = await request('/api/tasks');
+
+    expect(await res.json()).toEqual([serializedMockTask]);
+  });
+
   it('returns a generic 500 response without exposing exception details', async () => {
     const databaseError = new Error('Sensitive database details');
     taskStore.findMany.mockRejectedValueOnce(databaseError);
@@ -179,14 +214,33 @@ describe('GET /api/tasks', () => {
     });
 
     it("does not return another user's task", async () => {
-      taskStore.findFirst.mockResolvedValueOnce(null);
+      taskStore.findUnique.mockResolvedValueOnce(null);
 
       const res = await request('/api/tasks/task-1', {}, 'user-2');
 
       expect(res.status).toBe(404);
-      expect(taskStore.findFirst).toHaveBeenCalledWith({
+      expect(taskStore.findUnique).toHaveBeenCalledWith({
         where: { id: 'task-1' },
       });
+    });
+
+    it("hides another user's task from detail, update, and delete", async () => {
+      for (const init of [
+        {},
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'Updated Task' }),
+        },
+        { method: 'DELETE' },
+      ]) {
+        const res = await request('/api/tasks/task-1', init, 'user-2');
+
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: 'Task not found' });
+      }
+      expect(taskStore.update).not.toHaveBeenCalled();
+      expect(taskStore.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -247,7 +301,7 @@ describe('GET /api/tasks/:id', () => {
   });
 
   it('returns 404 when task is not found', async () => {
-    taskStore.findFirst.mockResolvedValueOnce(null);
+    taskStore.findUnique.mockResolvedValueOnce(null);
     const res = await request('/api/tasks/nonexistent');
     expect(res.status).toBe(404);
     const body = await res.json();
@@ -286,10 +340,36 @@ describe('POST /api/tasks', () => {
       body: JSON.stringify({ description: 'No title' }),
     });
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Request validation failed',
+      issues: [{ path: 'title', message: expect.any(String) }],
+    });
+    expect(taskStore.create).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when the JSON body is malformed', async () => {
+    const res = await request('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{',
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String) });
   });
 });
 
 describe('PUT /api/tasks/:id', () => {
+  it('returns 404 without updating when the task does not exist', async () => {
+    taskStore.findUnique.mockResolvedValueOnce(null);
+    const res = await request('/api/tasks/nonexistent', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated Task' }),
+    });
+    expect(res.status).toBe(404);
+    expect(taskStore.update).not.toHaveBeenCalled();
+  });
+
   it('returns 200 with the updated task', async () => {
     const res = await request('/api/tasks/task-1', {
       method: 'PUT',

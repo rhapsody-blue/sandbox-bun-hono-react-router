@@ -64,7 +64,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Task"
         "400":
-          description: Request validation failed
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -120,7 +120,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Task"
         "400":
-          description: Request validation failed
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -224,7 +224,36 @@ components:
       properties:
         error:
           type: string
+    ValidationError:
+      type: object
+      required:
+        - error
+        - issues
+      properties:
+        error:
+          type: string
+        issues:
+          type: array
+          items:
+            type: object
+            required:
+              - path
+              - message
+            properties:
+              path:
+                type: string
+                description: Dot-separated path of the invalid field; empty for the whole body
+              message:
+                type: string
   responses:
+    BadRequest:
+      description: Request validation failed or the JSON body is malformed
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationError"
+              - $ref: "#/components/schemas/Error"
     Unauthorized:
       description: Missing or invalid access token
       content:
