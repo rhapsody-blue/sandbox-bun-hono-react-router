@@ -69,7 +69,10 @@ Run these scripts from the repository root with `docker compose run --rm backend
 
 ## Backend structure
 
-- **`src/index.ts`**: Application entry point; mounts CORS middleware, all API routes under `/api`, and the OpenAPI/Swagger UI endpoints
+- **`src/app.ts`**: `createApp(deps)` builds the Hono app (deps-injection middleware, request logging, CORS, error/not-found handlers, and all `/api` routes). It and everything it imports must not load runtime singletons such as `lib/prisma` or `authz/authorization`.
+- **`src/deps.ts`**: Type-only `AppDeps` (`prisma`, `canAccess`, `jwks`, `issuer`, `audience`). `createApp` stores them in Hono context as `deps`; handlers and `authenticate` read them with `c.get('deps')` instead of importing the Prisma client, Casbin authorization, or Keycloak configuration directly.
+- **`src/index.ts`**: Production entry point; reads the `KEYCLOAK_*` environment variables, wires the real Prisma client, Casbin `canAccess`, and remote JWKS into `createApp`, and exports the Bun server config.
+- **Backend tests**: Build a fresh app per test with `createApp()` and fake deps (`mock()` task delegate methods, a mocked `canAccess`, and `createLocalJWKSet` for signing test tokens). Import `src/app.ts`, not `src/index.ts`. Do not use `mock.module()`: Bun runs all test files in one module registry, `mock.restore()` does not undo module mocks, and the replacement leaks into later test files. `spyOn` on shared objects such as `logger` is fine when restored in `afterEach`.
 - **`src/handlers/`**: Handler functions built with `createFactory().createHandlers()` (`hono/factory`), co-located with their Zod schemas (e.g., `tasks.ts` and `tasks.zod.ts`)
 - **`src/lib/`**: Shared utilities and configurations (e.g., Prisma client and Pino logger)
 - **`src/middleware/`**: Shared Hono middleware, including Pino-backed structured request logging

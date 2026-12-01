@@ -1,96 +1,27 @@
 import {
-  afterAll,
   afterEach,
   beforeEach,
   describe,
   expect,
   it,
+  type Mock,
   mock,
   spyOn,
 } from 'bun:test';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Prisma } from '../../../node_modules/.prisma/client';
+import { createApp } from '../../app';
+import type { AppDeps } from '../../deps';
 import { logger } from '../../lib/logger';
 
 const issuer = 'https://issuer.example.test/realms/task-app';
 const audience = 'task-api';
-let denyAuthorization = false;
-const authorizationCalls: Array<{
-  subject: string;
-  resource: { type: 'task'; ownerId?: string };
-  action: string;
-}> = [];
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const publicJwk = await exportJWK(publicKey);
 publicJwk.kid = 'test-key';
 publicJwk.alg = 'RS256';
 publicJwk.use = 'sig';
-
-const jwksServer = Bun.serve({
-  port: 0,
-  fetch: () => Response.json({ keys: [publicJwk] }),
-});
-
-process.env.KEYCLOAK_ISSUER = issuer;
-process.env.KEYCLOAK_AUDIENCE = audience;
-process.env.KEYCLOAK_JWKS_URL = `http://127.0.0.1:${jwksServer.port}/jwks`;
-
-mock.module('../../lib/prisma', () => ({
-  prisma: {
-    task: {
-      findMany: () => Promise.resolve([]),
-      findFirst: () => Promise.resolve(null),
-      create: () => Promise.resolve(null),
-      update: () => Promise.resolve(null),
-      delete: () => Promise.resolve(null),
-    },
-  },
-}));
-
-mock.module('../../authz/authorization', () => ({
-  canAccess: async (
-    subject: string,
-    resource: { type: 'task'; ownerId?: string },
-    action: string,
-  ) => {
-    authorizationCalls.push({ subject, resource, action });
-    return !denyAuthorization && resource.ownerId === subject;
-  },
-}));
-
-const { app } = await import('../../index');
-const { prisma } = await import('../../lib/prisma');
-
-async function tokenFor(subject = 'user-1', tokenAudience = audience) {
-  return new SignJWT({})
-    .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
-    .setIssuer(issuer)
-    .setAudience(tokenAudience)
-    .setSubject(subject)
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .sign(privateKey);
-}
-
-async function request(
-  path: string,
-  init: RequestInit = {},
-  subject = 'user-1',
-) {
-  const headers = new Headers(init.headers);
-  if (!headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${await tokenFor(subject)}`);
-  }
-  return app.request(path, { ...init, headers });
-}
-
-afterAll(() => {
-  jwksServer.stop(true);
-});
-
-type TaskSpy = ReturnType<
-  typeof spyOn<typeof prisma.task, keyof typeof prisma.task>
->;
+const jwks = createLocalJWKSet({ keys: [publicJwk] });
 
 const mockTask = {
   id: 'task-1',
@@ -115,11 +46,62 @@ const serializedMockTask = {
   updatedAt: '2024-01-01T00:00:00.000Z',
 };
 
-let findFirstSpy: TaskSpy;
-let findManySpy: TaskSpy;
-let createSpy: TaskSpy;
-let updateSpy: TaskSpy;
-let deleteSpy: TaskSpy;
+function createTaskStore() {
+  return {
+    findMany: mock(async (_args?: unknown) => [mockTask]),
+    findFirst: mock(
+      async (_args?: unknown): Promise<typeof mockTask | null> => mockTask,
+    ),
+    create: mock(async (_args?: unknown) => mockTask),
+    update: mock(async (_args?: unknown) => mockTask),
+    delete: mock(async (_args?: unknown) => mockTask),
+  };
+}
+
+let taskStore: ReturnType<typeof createTaskStore>;
+let canAccess: Mock<AppDeps['canAccess']>;
+let app: ReturnType<typeof createApp>;
+
+beforeEach(() => {
+  taskStore = createTaskStore();
+  canAccess = mock<AppDeps['canAccess']>(
+    async (subject, resource) => resource.ownerId === subject,
+  );
+  app = createApp({
+    prisma: { task: taskStore } as unknown as AppDeps['prisma'],
+    canAccess,
+    jwks,
+    issuer,
+    audience,
+  });
+});
+
+afterEach(() => {
+  mock.restore();
+});
+
+async function tokenFor(subject = 'user-1', tokenAudience = audience) {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+    .setIssuer(issuer)
+    .setAudience(tokenAudience)
+    .setSubject(subject)
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+}
+
+async function request(
+  path: string,
+  init: RequestInit = {},
+  subject = 'user-1',
+) {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${await tokenFor(subject)}`);
+  }
+  return app.request(path, { ...init, headers });
+}
 
 function recordNotFoundError() {
   return new Prisma.PrismaClientKnownRequestError('Record not found', {
@@ -128,46 +110,26 @@ function recordNotFoundError() {
   });
 }
 
-beforeEach(() => {
-  denyAuthorization = false;
-  authorizationCalls.length = 0;
-  findManySpy = spyOn(prisma.task, 'findMany').mockResolvedValue([
-    mockTask,
-  ] as never);
-  findFirstSpy = spyOn(prisma.task, 'findFirst').mockResolvedValue(
-    mockTask as never,
-  );
-  createSpy = spyOn(prisma.task, 'create').mockResolvedValue(mockTask as never);
-  updateSpy = spyOn(prisma.task, 'update').mockResolvedValue(mockTask as never);
-  deleteSpy = spyOn(prisma.task, 'delete').mockResolvedValue(mockTask as never);
-});
-
-afterEach(() => {
-  mock.restore();
-});
-
 describe('GET /api/tasks', () => {
   it('returns 200 with a list of tasks', async () => {
     const res = await request('/api/tasks');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual([serializedMockTask]);
-    expect(findManySpy).toHaveBeenCalledWith({
+    expect(taskStore.findMany).toHaveBeenCalledWith({
       where: { ownerId: 'user-1' },
       orderBy: { createdAt: 'desc' },
     });
-    expect(authorizationCalls).toContainEqual({
-      subject: 'user-1',
-      resource: { type: 'task', ownerId: 'user-1' },
-      action: 'list',
-    });
+    expect(canAccess).toHaveBeenCalledWith(
+      'user-1',
+      { type: 'task', ownerId: 'user-1' },
+      'list',
+    );
   });
 
   it('returns a generic 500 response without exposing exception details', async () => {
     const databaseError = new Error('Sensitive database details');
-    spyOn(prisma.task, 'findMany').mockRejectedValueOnce(
-      databaseError as never,
-    );
+    taskStore.findMany.mockRejectedValueOnce(databaseError);
     const childLogger = spyOn(logger, 'child');
 
     const res = await request('/api/tasks');
@@ -210,19 +172,21 @@ describe('GET /api/tasks', () => {
     });
 
     it('rejects users without an applicable Casbin policy', async () => {
-      denyAuthorization = true;
+      canAccess.mockResolvedValue(false);
       const res = await request('/api/tasks');
 
       expect(res.status).toBe(403);
     });
 
     it("does not return another user's task", async () => {
-      findFirstSpy.mockResolvedValueOnce(null as never);
+      taskStore.findFirst.mockResolvedValueOnce(null);
 
       const res = await request('/api/tasks/task-1', {}, 'user-2');
 
       expect(res.status).toBe(404);
-      expect(findFirstSpy).toHaveBeenCalledWith({ where: { id: 'task-1' } });
+      expect(taskStore.findFirst).toHaveBeenCalledWith({
+        where: { id: 'task-1' },
+      });
     });
   });
 
@@ -283,7 +247,7 @@ describe('GET /api/tasks/:id', () => {
   });
 
   it('returns 404 when task is not found', async () => {
-    findFirstSpy.mockResolvedValueOnce(null as never);
+    taskStore.findFirst.mockResolvedValueOnce(null);
     const res = await request('/api/tasks/nonexistent');
     expect(res.status).toBe(404);
     const body = await res.json();
@@ -301,12 +265,12 @@ describe('POST /api/tasks', () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body).toEqual(serializedMockTask);
-    expect(authorizationCalls).toContainEqual({
-      subject: 'user-1',
-      resource: { type: 'task', ownerId: 'user-1' },
-      action: 'create',
-    });
-    expect(createSpy).toHaveBeenCalledWith({
+    expect(canAccess).toHaveBeenCalledWith(
+      'user-1',
+      { type: 'task', ownerId: 'user-1' },
+      'create',
+    );
+    expect(taskStore.create).toHaveBeenCalledWith({
       data: {
         ownerId: 'user-1',
         title: 'Test Task',
@@ -335,19 +299,19 @@ describe('PUT /api/tasks/:id', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual(serializedMockTask);
-    expect(authorizationCalls).toContainEqual({
-      subject: 'user-1',
-      resource: { type: 'task', ownerId: 'user-1' },
-      action: 'update',
-    });
-    expect(updateSpy).toHaveBeenCalledWith({
+    expect(canAccess).toHaveBeenCalledWith(
+      'user-1',
+      { type: 'task', ownerId: 'user-1' },
+      'update',
+    );
+    expect(taskStore.update).toHaveBeenCalledWith({
       where: { id: 'task-1', ownerId: 'user-1' },
       data: { title: 'Updated Task' },
     });
   });
 
   it('returns 404 when task is not found', async () => {
-    updateSpy.mockRejectedValueOnce(recordNotFoundError());
+    taskStore.update.mockRejectedValueOnce(recordNotFoundError());
     const res = await request('/api/tasks/nonexistent', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -359,7 +323,7 @@ describe('PUT /api/tasks/:id', () => {
   });
 
   it('returns 500 for unexpected database errors', async () => {
-    updateSpy.mockRejectedValueOnce(new Error('Database unavailable'));
+    taskStore.update.mockRejectedValueOnce(new Error('Database unavailable'));
 
     const res = await request('/api/tasks/task-1', {
       method: 'PUT',
@@ -378,18 +342,18 @@ describe('DELETE /api/tasks/:id', () => {
       method: 'DELETE',
     });
     expect(res.status).toBe(204);
-    expect(authorizationCalls).toContainEqual({
-      subject: 'user-1',
-      resource: { type: 'task', ownerId: 'user-1' },
-      action: 'delete',
-    });
-    expect(deleteSpy).toHaveBeenCalledWith({
+    expect(canAccess).toHaveBeenCalledWith(
+      'user-1',
+      { type: 'task', ownerId: 'user-1' },
+      'delete',
+    );
+    expect(taskStore.delete).toHaveBeenCalledWith({
       where: { id: 'task-1', ownerId: 'user-1' },
     });
   });
 
   it('returns 404 when task is not found', async () => {
-    deleteSpy.mockRejectedValueOnce(recordNotFoundError());
+    taskStore.delete.mockRejectedValueOnce(recordNotFoundError());
     const res = await request('/api/tasks/nonexistent', {
       method: 'DELETE',
     });

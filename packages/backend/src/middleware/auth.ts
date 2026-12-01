@@ -1,6 +1,7 @@
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
-import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
+import { errors, type JWTPayload, jwtVerify } from 'jose';
+import type { DepsVariables } from '../deps';
 import type { RequestLoggerVariables } from './request-logger';
 
 export type AuthenticatedUser = {
@@ -8,18 +9,11 @@ export type AuthenticatedUser = {
 };
 
 export type AuthEnv = {
-  Variables: RequestLoggerVariables & {
-    user: AuthenticatedUser;
-  };
+  Variables: RequestLoggerVariables &
+    DepsVariables & {
+      user: AuthenticatedUser;
+    };
 };
-
-const issuer =
-  process.env.KEYCLOAK_ISSUER ?? 'http://localhost:8080/realms/task-app';
-const audience = process.env.KEYCLOAK_AUDIENCE ?? 'task-api';
-const jwksUrl =
-  process.env.KEYCLOAK_JWKS_URL ??
-  'http://keycloak:8080/realms/task-app/protocol/openid-connect/certs';
-const jwks = createRemoteJWKSet(new URL(jwksUrl));
 
 export const authenticate = createMiddleware<AuthEnv>(async (c, next) => {
   const authorization = c.req.header('Authorization');
@@ -28,6 +22,7 @@ export const authenticate = createMiddleware<AuthEnv>(async (c, next) => {
     throw new HTTPException(401, { message: 'Bearer access token required' });
   }
 
+  const { jwks, issuer, audience } = c.get('deps');
   let payload: JWTPayload;
   try {
     ({ payload } = await jwtVerify(token, jwks, {

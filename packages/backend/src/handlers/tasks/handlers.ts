@@ -1,8 +1,6 @@
 import { createFactory } from 'hono/factory';
 import { validator } from 'hono-openapi';
 import { Prisma } from '../../../node_modules/.prisma/client';
-import { canAccess } from '../../authz/authorization';
-import { prisma } from '../../lib/prisma';
 import type { AuthEnv } from '../../middleware/auth';
 import {
   CreateTaskSchema,
@@ -38,6 +36,7 @@ function serializeTask<
 
 export const list = factory.createHandlers(async (c) => {
   const { id: subject } = c.get('user');
+  const { prisma, canAccess } = c.get('deps');
   const canListAny = await canAccess(subject, { type: 'task' }, 'list');
   const canListOwned = await canAccess(
     subject,
@@ -69,6 +68,7 @@ export const show = factory.createHandlers(
   async (c) => {
     const { id } = c.req.valid('param');
     const { id: subject } = c.get('user');
+    const { prisma, canAccess } = c.get('deps');
     const task = await prisma.task.findFirst({
       where: { id },
     });
@@ -91,6 +91,7 @@ export const create = factory.createHandlers(
   async (c) => {
     const body = c.req.valid('json');
     const { id: ownerId } = c.get('user');
+    const { prisma, canAccess } = c.get('deps');
     if (!(await canAccess(ownerId, { type: 'task', ownerId }, 'create'))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
@@ -113,6 +114,7 @@ export const update = factory.createHandlers(
     const { id } = c.req.valid('param');
     const body = c.req.valid('json');
     const { id: subject } = c.get('user');
+    const { prisma, canAccess } = c.get('deps');
     const existingTask = await prisma.task.findFirst({ where: { id } });
     if (!existingTask) {
       return c.json({ error: 'Task not found' }, 404);
@@ -147,6 +149,7 @@ export const destroy = factory.createHandlers(
   async (c) => {
     const { id } = c.req.valid('param');
     const { id: subject } = c.get('user');
+    const { prisma, canAccess } = c.get('deps');
     const task = await prisma.task.findFirst({ where: { id } });
     if (!task) {
       return c.json({ error: 'Task not found' }, 404);
