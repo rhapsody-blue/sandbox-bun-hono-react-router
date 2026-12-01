@@ -113,7 +113,13 @@ describe('TaskCreate and TaskEdit', () => {
     await user.type(screen.getByLabelText(/Task name/), '   ');
     await user.click(screen.getByRole('button', { name: 'Create task' }));
 
-    expect(await screen.findByText('Please enter a task title.')).toBeTruthy();
+    expect(
+      await screen.findByText('Please correct the highlighted fields.'),
+    ).toBeTruthy();
+    const titleError = screen.getByText('Title is required');
+    expect(
+      screen.getByLabelText(/Task name/).getAttribute('aria-describedby'),
+    ).toBe(titleError.id);
     expect(requests).toHaveLength(0);
   });
 

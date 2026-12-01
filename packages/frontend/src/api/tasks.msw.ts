@@ -4,13 +4,31 @@ import type {
   RequestHandlerOptions,
 } from 'msw';
 import { HttpResponse, http } from 'msw/http';
+import {
+  CreateTaskBody,
+  type ErrorResponse,
+  UpdateTaskBody,
+  type ValidationErrorResponse,
+} from 'shared/tasks';
+import { type ValidationIssue, validate } from 'shared/validation';
 import type { Task, TaskInput, TaskUpdate } from './tasks';
 import { createTaskResponseMock } from './tasks.fixtures';
 
-export type TaskApiError = {
-  error: string;
-  issues?: { path: string; message: string }[];
-};
+export type TaskApiError = ErrorResponse | ValidationErrorResponse;
+
+/**
+ * Responds like the backend's validation hook when a request body does not
+ * match the shared schema, before any per-test response is applied.
+ */
+function validationErrorResponse(issues: ValidationIssue[]) {
+  return HttpResponse.json(
+    {
+      error: 'Request validation failed',
+      issues,
+    } satisfies ValidationErrorResponse,
+    { status: 400 },
+  );
+}
 
 export type TaskApiResponse<
   Body,
@@ -93,7 +111,12 @@ export function createTaskMockHandler(
   return http.post<PathParams, TaskInput>(
     '*/api/tasks',
     async (info) => {
-      await onRequest?.(await info.request.json());
+      const body = await info.request.clone().json();
+      await onRequest?.(body);
+      const result = validate(CreateTaskBody, body);
+      if (!result.success) {
+        return validationErrorResponse(result.issues);
+      }
       const resolvedResponse =
         typeof response === 'function' ? await response(info) : response;
       return HttpResponse.json(resolvedResponse.body, {
@@ -115,7 +138,12 @@ export function updateTaskMockHandler(
   return http.put<{ id: string }, TaskUpdate>(
     '*/api/tasks/:id',
     async (info) => {
-      await onRequest?.(await info.request.json());
+      const body = await info.request.clone().json();
+      await onRequest?.(body);
+      const result = validate(UpdateTaskBody, body);
+      if (!result.success) {
+        return validationErrorResponse(result.issues);
+      }
       const resolvedResponse =
         typeof response === 'function' ? await response(info) : response;
       return HttpResponse.json(resolvedResponse.body, {

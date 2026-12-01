@@ -1,0 +1,20 @@
+{
+  "name": "shared",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./task-constants": "./src/task-constants.ts",
+    "./tasks": "./src/tasks.ts",
+    "./validation": "./src/validation.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}

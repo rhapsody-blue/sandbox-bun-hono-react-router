@@ -42,7 +42,7 @@ docker compose run --rm frontend bun run --filter frontend build-storybook
 
 ## Code quality
 
-Run Biome and TypeScript checks for both workspaces:
+Run Biome and TypeScript checks for all workspaces:
 
 ```sh
 docker compose run --rm backend bun run check

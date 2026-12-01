@@ -5,6 +5,7 @@ x-app-common: &app-common
     - node_modules:/workspace/node_modules
     - backend_node_modules:/workspace/packages/backend/node_modules
     - frontend_node_modules:/workspace/packages/frontend/node_modules
+    - shared_node_modules:/workspace/packages/shared/node_modules
 
 services:
   db:
@@ -102,4 +103,5 @@ volumes:
   node_modules:
   backend_node_modules:
   frontend_node_modules:
+  shared_node_modules:
   postgres_data:

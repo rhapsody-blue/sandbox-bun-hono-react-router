@@ -1,39 +1,27 @@
-import { ApiError, type ValidationIssue } from '../lib/errors';
+import type {
+  CreateTaskBody,
+  ErrorResponse,
+  TaskResponse,
+  UpdateTaskBody,
+  ValidationErrorResponse,
+} from 'shared/tasks';
+import { ApiError } from '../lib/errors';
 import { authClient } from '../lib/keycloak';
 import { notifySessionExpired } from '../lib/session';
 
-export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'] as const;
+// Task constants and types come from the schemas shared with the backend.
+// Importing only types here keeps zod out of every screen but the task form.
+export {
+  TASK_STATUSES,
+  TASK_TITLE_MAX_LENGTH,
+  type TaskStatus,
+} from 'shared/task-constants';
 
-export type TaskStatus = (typeof TASK_STATUSES)[number];
+export type Task = TaskResponse;
+export type TaskInput = CreateTaskBody;
+export type TaskUpdate = UpdateTaskBody;
 
-export const TASK_TITLE_MAX_LENGTH = 200;
-
-export type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: TaskStatus;
-  priority: string;
-  dueDate: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type TaskInput = {
-  title: string;
-  description?: string;
-};
-
-export type TaskUpdate = {
-  title?: string;
-  description?: string | null;
-  status?: TaskStatus;
-};
-
-type ErrorBody = {
-  error?: string;
-  issues?: ValidationIssue[];
-};
+type ErrorBody = Partial<ErrorResponse & ValidationErrorResponse>;
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 

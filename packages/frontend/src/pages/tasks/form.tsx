@@ -1,6 +1,8 @@
 import { ArrowLeft, Check } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { CreateTaskBody, UpdateTaskBody } from 'shared/tasks';
+import { validate } from 'shared/validation';
 import {
   TASK_STATUSES,
   TASK_TITLE_MAX_LENGTH,
@@ -20,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { getFieldError, isRetryableError } from '@/lib/errors';
+import { assertValid, getFieldError, isRetryableError } from '@/lib/errors';
 import { TaskQueryFallback } from '@/pages/tasks/components/task-query-fallback';
 import { TASK_STATUS_LABELS } from '@/pages/tasks/task-status';
 
@@ -83,7 +85,9 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 /**
  * Task form fields. The form owns its state, initialized once from
  * `initialValues`; render it with a `key` to reset it for another task.
- * Submitted values have their title and description trimmed.
+ * Submitted values have their title and description trimmed. `onSubmit`
+ * validates the request body with the shared schema; field issues it throws
+ * as `RequestValidationError` are shown next to their fields like API issues.
  */
 function TaskFormFields({
   initialValues,
@@ -103,16 +107,10 @@ function TaskFormFields({
   const [title, setTitle] = useState(initialValues.title);
   const [description, setDescription] = useState(initialValues.description);
   const [status, setStatus] = useState(initialValues.status);
-  const [validationMessage, setValidationMessage] = useState('');
   const [submitError, setSubmitError] = useState<unknown>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!title.trim()) {
-      setValidationMessage('Please enter a task title.');
-      return;
-    }
-    setValidationMessage('');
     setSubmitError(null);
     try {
       await onSubmit({
@@ -126,12 +124,11 @@ function TaskFormFields({
   }
 
   const errorMessage =
-    validationMessage ||
-    (submitError instanceof Error
+    submitError instanceof Error
       ? submitError.message
       : submitError
         ? 'Unable to save this task.'
-        : '');
+        : '';
   const titleError = getFieldError(submitError, 'title');
   const descriptionError = getFieldError(submitError, 'description');
 
@@ -230,7 +227,13 @@ function TaskCreate() {
         cancelTo="/"
         onSubmit={async ({ title, description }) => {
           // Omit an empty description so the task is stored without one.
-          await createTask(description ? { title, description } : { title });
+          const body = assertValid(
+            validate(
+              CreateTaskBody,
+              description ? { title, description } : { title },
+            ),
+          );
+          await createTask(body);
           navigate('/');
         }}
       />
@@ -293,7 +296,14 @@ function TaskEdit({ taskId }: { taskId: string }) {
         cancelTo={`/tasks/${taskId}`}
         onSubmit={async ({ title, description, status }) => {
           // Clearing the description removes it instead of storing "".
-          await updateTask({ title, description: description || null, status });
+          const body = assertValid(
+            validate(UpdateTaskBody, {
+              title,
+              description: description || null,
+              status,
+            }),
+          );
+          await updateTask(body);
           navigate('/');
         }}
       />

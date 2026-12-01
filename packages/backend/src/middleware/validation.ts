@@ -1,22 +1,10 @@
 import type { Context } from 'hono';
-
-type ValidationIssue = {
-  readonly message: string;
-  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
-};
+import { type SchemaIssue, toValidationIssues } from 'shared/validation';
 
 type ValidationResult = {
   readonly success: boolean;
-  readonly error?: readonly ValidationIssue[];
+  readonly error?: readonly SchemaIssue[];
 };
-
-function formatIssuePath(path: ValidationIssue['path']) {
-  return (path ?? [])
-    .map((segment) =>
-      String(typeof segment === 'object' ? segment.key : segment),
-    )
-    .join('.');
-}
 
 /**
  * Validation hook for `hono-openapi`'s `validator()`.
@@ -32,10 +20,7 @@ export function validationHook(result: ValidationResult, c: Context) {
   return c.json(
     {
       error: 'Request validation failed',
-      issues: (result.error ?? []).map((issue) => ({
-        path: formatIssuePath(issue.path),
-        message: issue.message,
-      })),
+      issues: toValidationIssues(result.error ?? []),
     },
     400,
   );

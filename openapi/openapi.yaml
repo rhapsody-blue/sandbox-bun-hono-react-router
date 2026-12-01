@@ -208,6 +208,7 @@ components:
       properties:
         title:
           type: string
+          description: Leading and trailing whitespace is removed before validation and storage; the trimmed title must contain 1–200 characters.
           minLength: 1
           maxLength: 200
         description:
@@ -217,6 +218,7 @@ components:
       properties:
         title:
           type: string
+          description: Leading and trailing whitespace is removed before validation and storage; the trimmed title must contain 1–200 characters.
           minLength: 1
           maxLength: 200
         description:

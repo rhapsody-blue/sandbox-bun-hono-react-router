@@ -347,6 +347,32 @@ describe('POST /api/tasks', () => {
     expect(taskStore.create).not.toHaveBeenCalled();
   });
 
+  it('stores the title without surrounding whitespace', async () => {
+    const res = await request('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '  Test Task  ' }),
+    });
+    expect(res.status).toBe(201);
+    expect(taskStore.create).toHaveBeenCalledWith({
+      data: { ownerId: 'user-1', title: 'Test Task', description: null },
+    });
+  });
+
+  it('returns 400 when the title contains only whitespace', async () => {
+    const res = await request('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '   ' }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Request validation failed',
+      issues: [{ path: 'title', message: 'Title is required' }],
+    });
+    expect(taskStore.create).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when the JSON body is malformed', async () => {
     const res = await request('/api/tasks', {
       method: 'POST',
@@ -359,8 +385,12 @@ describe('POST /api/tasks', () => {
 });
 
 describe('PUT /api/tasks/:id', () => {
-  it('returns 400 for an unknown status or an overlong title', async () => {
-    for (const body of [{ status: 'ARCHIVED' }, { title: 'x'.repeat(201) }]) {
+  it('returns 400 for an unknown status or an overlong or blank title', async () => {
+    for (const body of [
+      { status: 'ARCHIVED' },
+      { title: 'x'.repeat(201) },
+      { title: '   ' },
+    ]) {
       const res = await request('/api/tasks/task-1', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
