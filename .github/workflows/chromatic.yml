@@ -1,0 +1,51 @@
+name: Chromatic
+
+on:
+  push:
+    paths:
+      - "packages/frontend/**"
+      - "packages/shared/**"
+      - "bun.lock"
+      - ".github/workflows/chromatic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chromatic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromatic:
+    name: Visual regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          # Chromatic needs the Git history to find baselines and for TurboSnap.
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Storybook
+        working-directory: packages/frontend
+        # Same build as the frontend `chromatic` script; the stats file feeds TurboSnap.
+        run: bunx storybook build --stats-json storybook-static
+
+      - name: Publish to Chromatic
+        uses: chromaui/action@v18.18.0
+        with:
+          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          workingDir: packages/frontend
+          # Reads storybookBuildDir, storybookBaseDir, onlyChanged, and
+          # exitZeroOnChanges from packages/frontend/chromatic.config.json.
+          configFile: chromatic.config.json

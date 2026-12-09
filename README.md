@@ -63,10 +63,15 @@ to the project token from Chromatic (**Manage > Configure**). `.env` is gitignor
    listed as "need review". Accept intended changes to make them the new
    baseline; deny unintended ones and fix the code.
 
-Builds run locally; there is no CI integration yet. The Free plan allows 5,000
-snapshots per month, and each build currently snapshots every story: TurboSnap
-(`onlyChanged`, which re-snapshots only affected stories) is enabled by
-Chromatic only after at least 10 builds have run from CI.
+**CI:** GitHub Actions (`.github/workflows/chromatic.yml`) runs the same build on
+every push that touches the frontend, the shared package, or `bun.lock`, and can
+be started manually from the Actions tab. It needs the repository secret
+`CHROMATIC_PROJECT_TOKEN` (**Settings > Secrets and variables > Actions**). The
+job succeeds even when snapshots change; review them in Chromatic as above.
+
+The Free plan allows 5,000 snapshots per month. TurboSnap (`onlyChanged`, which
+re-snapshots only the stories affected by a change) is enabled by Chromatic after
+at least 10 builds have run from CI; until then every build snapshots all stories.
 
 ## Code quality
 
