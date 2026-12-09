@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, userEvent, within } from 'storybook/test';
 import {
   Select,
   SelectContent,
@@ -43,4 +44,23 @@ export const Disabled: Story = {
       </SelectContent>
     </Select>
   ),
+};
+
+export const Open: Story = {
+  // The listbox renders in a portal; reserve space so the snapshot includes it.
+  decorators: [
+    (Story) => (
+      <div className="min-h-48">
+        <Story />
+      </div>
+    ),
+  ],
+  render: Default.render,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole('combobox', { name: 'Task status' }),
+    );
+    await expect(await screen.findByRole('listbox')).toBeVisible();
+  },
 };
