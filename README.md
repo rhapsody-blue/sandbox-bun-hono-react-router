@@ -57,6 +57,11 @@ stories affected by the Git changes since the last build, but Chromatic enables 
 only after at least 10 builds have run from CI; until then every build snapshots
 all stories.
 
+Page stories (`Pages/Tasks/*`) mock the task API with
+[MSW](https://mswjs.io/) through `msw-storybook-addon`, reusing the handlers in
+`packages/frontend/src/api/tasks.msw.ts`, so they need no running backend or
+Keycloak.
+
 ## Code quality
 
 Run Biome and TypeScript checks for all workspaces:
