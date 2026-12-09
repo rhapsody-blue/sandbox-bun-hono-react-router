@@ -53,7 +53,9 @@ docker compose run --rm frontend bun run --filter frontend chromatic
 The first build becomes the baseline. Later builds report visual changes in the
 Chromatic web app, where you accept or deny them; accepted snapshots become the
 new baseline for that branch. TurboSnap (`onlyChanged`) re-snapshots only the
-stories affected by the Git changes since the last build.
+stories affected by the Git changes since the last build, but Chromatic enables it
+only after at least 10 builds have run from CI; until then every build snapshots
+all stories.
 
 ## Code quality
 
