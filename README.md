@@ -40,6 +40,21 @@ Build the Storybook static site with:
 docker compose run --rm frontend bun run --filter frontend build-storybook
 ```
 
+### Visual regression testing (Chromatic)
+
+Stories are snapshotted and compared with [Chromatic](https://www.chromatic.com/).
+Copy `.env.example` to `.env` and set `CHROMATIC_PROJECT_TOKEN` to the project
+token from Chromatic (**Manage > Configure**). Then build Storybook and upload it:
+
+```sh
+docker compose run --rm frontend bun run --filter frontend chromatic
+```
+
+The first build becomes the baseline. Later builds report visual changes in the
+Chromatic web app, where you accept or deny them; accepted snapshots become the
+new baseline for that branch. TurboSnap (`onlyChanged`) re-snapshots only the
+stories affected by the Git changes since the last build.
+
 ## Code quality
 
 Run Biome and TypeScript checks for all workspaces:

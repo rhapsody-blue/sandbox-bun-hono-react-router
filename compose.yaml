@@ -94,6 +94,7 @@ services:
       - "5173:5173"
     environment:
       - VITE_API_URL=${VITE_API_URL:-http://localhost:3000/api}
+      - CHROMATIC_PROJECT_TOKEN=${CHROMATIC_PROJECT_TOKEN:-}
     command: ["sh", "-c", "NODE_ENV=development bun run --filter frontend dev"]
     depends_on:
       dev-init:

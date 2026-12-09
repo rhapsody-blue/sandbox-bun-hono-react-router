@@ -7,6 +7,7 @@
     "build": "vite build",
     "storybook": "storybook dev --host 0.0.0.0 --port 6006",
     "build-storybook": "storybook build",
+    "chromatic": "chromatic",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
@@ -38,6 +39,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "chromatic": "^18.18.0",
     "happy-dom": "^21.0.4",
     "msw": "^3.0.8",
     "storybook": "^10.6.9",
