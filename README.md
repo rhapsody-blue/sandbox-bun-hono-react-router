@@ -43,24 +43,30 @@ docker compose run --rm frontend bun run --filter frontend build-storybook
 ### Visual regression testing (Chromatic)
 
 Stories are snapshotted and compared with [Chromatic](https://www.chromatic.com/).
-Copy `.env.example` to `.env` and set `CHROMATIC_PROJECT_TOKEN` to the project
-token from Chromatic (**Manage > Configure**). Then build Storybook and upload it:
+Page stories (`Pages/Tasks/*`) mock the task API with [MSW](https://mswjs.io/)
+through `msw-storybook-addon`, reusing the handlers in
+`packages/frontend/src/api/tasks.msw.ts`, so no backend or Keycloak is needed.
 
-```sh
-docker compose run --rm frontend bun run --filter frontend chromatic
-```
+**Setup (once):** copy `.env.example` to `.env` and set `CHROMATIC_PROJECT_TOKEN`
+to the project token from Chromatic (**Manage > Configure**). `.env` is gitignored.
 
-The first build becomes the baseline. Later builds report visual changes in the
-Chromatic web app, where you accept or deny them; accepted snapshots become the
-new baseline for that branch. TurboSnap (`onlyChanged`) re-snapshots only the
-stories affected by the Git changes since the last build, but Chromatic enables it
-only after at least 10 builds have run from CI; until then every build snapshots
-all stories.
+**Workflow:**
 
-Page stories (`Pages/Tasks/*`) mock the task API with
-[MSW](https://mswjs.io/) through `msw-storybook-addon`, reusing the handlers in
-`packages/frontend/src/api/tasks.msw.ts`, so they need no running backend or
-Keycloak.
+1. Commit your changes. Chromatic records baselines per commit and branch.
+2. Build Storybook and upload it:
+
+   ```sh
+   docker compose run --rm frontend bun run --filter frontend chromatic
+   ```
+
+3. Open the build link printed by the CLI. New stories and visual changes are
+   listed as "need review". Accept intended changes to make them the new
+   baseline; deny unintended ones and fix the code.
+
+Builds run locally; there is no CI integration yet. The Free plan allows 5,000
+snapshots per month, and each build currently snapshots every story: TurboSnap
+(`onlyChanged`, which re-snapshots only affected stories) is enabled by
+Chromatic only after at least 10 builds have run from CI.
 
 ## Code quality
 
